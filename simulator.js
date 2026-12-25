@@ -1,6 +1,6 @@
 const data=window.HOPEFUL_DATA, horses=data.horses, $=id=>document.getElementById(id);
 const R=115, half=Math.PI*R, lap=520+2*half, finishStation=260+half+210;
-const lapMetres=1667.1, firstDistance=2000-lapMetres;
+const lapMetres=1667.1, firstDistance=2500-lapMetres;
 const startStation=finishStation-firstDistance/lapMetres*lap;
 const mod=(a,b)=>(a%b+b)%b, clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function center(s){
@@ -43,6 +43,7 @@ function baseIso(){
  $('isoBase').innerHTML=walls.join('')+surfaces.join('')+'<g font-size="12" font-weight="700"><circle cx="'+hx+'" cy="'+hy+'" r="4" fill="#ffe076"/><text x="'+(hx+7)+'" y="'+(hy-12)+'" fill="#ffe076">最高 5.3m</text><circle cx="'+lx+'" cy="'+ly+'" r="4" fill="#55dfce"/><text x="'+(lx+7)+'" y="'+(ly+17)+'" fill="#55dfce">最低 0m</text></g>';
 }
 function initial(h){
+ if(h.scenario)return {front:h.scenario.front,finish:h.scenario.finish,lane:Math.round((1+5*(h.num-1)/(horses.length-1))*10)/10,form:0.6+(h.scenario.finish-60)/200};
  let weight=0,front=0,fin=0,form=0;
  h.past.forEach((p,i)=>{let w=1/(i+1),den=Math.max(1,p.fieldSize-1),f=1-(p.corners[0]-1)/den,gain=(p.corners[p.corners.length-1]-p.place)/den;
   front+=w*clamp(f,0,1);fin+=w*clamp(.5+gain*1.6,0,1);form+=w*(1-(p.place-1)/den);weight+=w;});
@@ -50,6 +51,7 @@ function initial(h){
 }
 const defaults=horses.map(initial);let settings=defaults.map(x=>({...x})),selected=0,time=0,playing=false,last=0,model=[],hasRun=false;
 function styleInfo(h,i){
+ if(h.scenario){let f=h.scenario.front,k=h.scenario.finish;return {style:f>=85?'逃げ':f>=60?'先行':f>=40?'差し':'追込',kick:k>=65?'差し脚':'持続型',n:0,g:0};}
  let w=0,lead=0,gain=0,forward=0;
  h.past.forEach((p,j)=>{let v=1/(j+1),den=Math.max(1,p.fieldSize-1);w+=v;lead+=v*(p.corners[0]===1?1:0);gain+=v*(p.corners[p.corners.length-1]-p.place)/den;forward+=v*(p.corners[p.corners.length-1]-1)/den;});
  let f=defaults[i].front/100,g=gain/w;
@@ -66,7 +68,7 @@ function calculate(){
   let f=h.front/100,k=h.finish/100,penalty=pace==='fast'?Math.max(0,f-.5)*1.4:pace==='slow'?Math.max(0,.5-f)*1.1:0;
   let target=120.4+(0.6-h.form)*3.2+(0.5-k)*1.2+penalty;
   let sec=base.map((v,j)=>v+(0.5-f)*(j<3?.55:0)+(0.5-k)*(j>=7?.65:0));
-  let sum=sec.reduce((a,b)=>a+b,0);sec=sec.map(v=>v+(target-sum)/10);
+  target*=1.25;sec=sec.map(v=>v*1.25);let sum=sec.reduce((a,b)=>a+b,0);sec=sec.map(v=>v+(target-sum)/10);
   let cumulative=[0];sec.forEach(v=>cumulative.push(cumulative[cumulative.length-1]+v));
   return {sec,cumulative,total:cumulative[10]};
  });
@@ -88,7 +90,7 @@ function drawFinal(){
 function laneAt(i,d){
  let h=settings[i],gate=1+5*(horses[i].num-1)/(horses.length-1);
  let f=clamp(d/600,0,1),lane=gate*(1-f)+h.lane*f;
- if(d>1200)lane=clamp(lane+(d-1200)/800*(.5-h.front/100)*2,1,6);
+ if(d>1500)lane=clamp(lane+(d-1500)/1000*(.5-h.front/100)*2,1,6);
  return lane;
 }
 function position(i,d){
@@ -96,9 +98,9 @@ function position(i,d){
  let off=(3.5-laneAt(i,d))*3.2;return [p[0]-dy/n*off,p[1]+dx/n*off,height(s)];
 }
 function progress(i,t){
- let m=model[i];if(t>=m.total)return 2000;
+ let m=model[i];if(t>=m.total)return 2500;
  let j=0;while(j<9&&t>=m.cumulative[j+1])j++;
- return clamp(j*200+(t-m.cumulative[j])/m.sec[j]*200,0,2000);
+ return clamp(j*250+(t-m.cumulative[j])/m.sec[j]*250,0,2500);
 }
 const fmt=t=>Math.floor(t/60)+':'+(t%60).toFixed(1).padStart(4,'0');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -109,7 +111,7 @@ function frameColor(frame){
 }
 const sparkColors=['#f5ffff','#9eafc4','#ff6464','#52a5ff','#ffe25b','#55e899','#ffa64a','#ff9cc6'];
 function drawMap(ds){
- const leaders=ds.map((d,i)=>({d,i})).sort((a,b)=>b.d-a.d||(a.d===2000&&b.d===2000?model[a.i].total-model[b.i].total:horses[a.i].num-horses[b.i].num));
+ const leaders=ds.map((d,i)=>({d,i})).sort((a,b)=>b.d-a.d||(a.d===2500&&b.d===2500?model[a.i].total-model[b.i].total:horses[a.i].num-horses[b.i].num));
  const featured=new Set([...leaders.slice(0,hasRun&&time>0?5:0).map(p=>p.i),selected]);
  for(let iso of [false,true]){
   const view=p=>iso?project(p[0],p[1],p[2]):p;
@@ -166,7 +168,7 @@ function drawMap(ds){
 }
 function drawPack(ds){
  const order=ds.map((d,i)=>({d,i})).sort((a,b)=>b.d-a.d||(time>0?model[a.i].total-model[b.i].total:horses[a.i].num-horses[b.i].num));
- const leader=order[0].d,finished=ds.every(d=>d>=2000),bestTime=Math.min(...model.map(m=>m.total));
+ const leader=order[0].d,finished=ds.every(d=>d>=2500),bestTime=Math.min(...model.map(m=>m.total));
  const orient=packOrientation(leader),sign=orient.right?-1:1;
  $('packDirection').textContent=orient.section+' · 進行方向 '+(orient.right?'→':'←')+' · 先頭差を拡大';
  const spread=finished?Math.max(...model.map(m=>m.total))-bestTime:leader-order[order.length-1].d;
@@ -193,20 +195,20 @@ function drawPack(ds){
  $('pack').setAttribute('viewBox','0 0 '+W+' '+(y+5));$('pack').innerHTML=out.join('');
  $('pack').querySelectorAll('g[data-i]').forEach(g=>g.onclick=()=>select(+g.dataset.i));
  let chosen=order.findIndex(p=>p.i===selected),gap=leader-ds[selected];
- $('packStatus').textContent=time===0?'発走前 · 同じ地点からスタート':horses[selected].num+'番 · '+(chosen+1)+'位 · 先頭との差 '+(finished?(model[selected].total-bestTime).toFixed(1)+'秒':gap.toFixed(1)+'m')+(ds[selected]>=2000?' · ゴール '+fmt(model[selected].total):'');
+ $('packStatus').textContent=time===0?'発走前 · 同じ地点からスタート':horses[selected].num+'番 · '+(chosen+1)+'位 · 先頭との差 '+(finished?(model[selected].total-bestTime).toFixed(1)+'秒':gap.toFixed(1)+'m')+(ds[selected]>=2500?' · ゴール '+fmt(model[selected].total):'');
 }
 function profile(d){
- let first1000=Math.min(...model.map(m=>m.cumulative[5]));
+ let first1000=Math.min(...model.map(m=>m.cumulative[4]));
  $('profileElapsed').textContent=fmt(time);
  $('profileSplit').textContent=hasRun&&time>=first1000?'先頭の1000m通過 '+fmt(first1000):'先頭の1000m通過待ち';
- let pts=Array.from({length:251},(_,i)=>{let dist=i*8;return [52+dist/2000*860,135-height(startStation+dist/lapMetres*lap)*19]});
- let x=52+d/2000*860,y=135-height(startStation+d/lapMetres*lap)*19,ticks='';
- for(let z of [0,400,800,1000,1200,1600,2000]){let xx=52+z/2000*860;ticks+='<path d="M'+xx+' 15V135" stroke="'+(z===1000?'#91bcb9':'#29434e')+'" stroke-dasharray="'+(z===1000?'4 3':'none')+'"/><text x="'+xx+'" y="155" text-anchor="middle" class="maptext">'+z+'m</text>'}
+ let pts=Array.from({length:251},(_,i)=>{let dist=i*10;return [52+dist/2500*860,135-height(startStation+dist/lapMetres*lap)*19]});
+ let x=52+d/2500*860,y=135-height(startStation+d/lapMetres*lap)*19,ticks='';
+ for(let z of [0,500,1000,1500,2000,2500]){let xx=52+z/2500*860;ticks+='<path d="M'+xx+' 15V135" stroke="'+(z===1000?'#91bcb9':'#29434e')+'" stroke-dasharray="'+(z===1000?'4 3':'none')+'"/><text x="'+xx+'" y="155" text-anchor="middle" class="maptext">'+z+'m</text>'}
  $('profile').innerHTML=ticks+'<path d="'+path(pts)+' L912 135 L52 135Z" fill="#28584e"/><path d="'+path(pts)+'" fill="none" stroke="#70e2cf" stroke-width="3"/><path d="M'+x+' 12V135" stroke="#ffe076" stroke-width="2"/><circle cx="'+x+'" cy="'+y+'" r="5" fill="#ffe076"/><text x="3" y="35" class="maptext">5.3m</text><text x="8" y="137" class="maptext">0m</text>';
 }
 function field(ds){
  let order=ds.map((d,i)=>i).sort((a,b)=>hasRun?(ds[b]-ds[a]||model[a].total-model[b].total):horses[a].num-horses[b].num),leader=ds[order[0]],winnerTime=Math.min(...model.map(m=>m.total));
- $('field').innerHTML=order.map(i=>{let h=horses[i],p=h.past[0],st=styles[i],rank=order.indexOf(i)+1,gap=ds[i]>=2000?'+'+Math.max(0,model[i].total-winnerTime).toFixed(1)+'秒':(leader-ds[i]).toFixed(1)+'m';return '<tr data-i="'+i+'" class="'+(i===selected?'chosen':'')+'"><td>'+h.frame+'</td><td>'+h.num+'</td><td>'+esc(h.name)+'</td><td>'+esc(h.jockey)+'</td><td>'+h.weight.toFixed(1)+'kg</td><td title="'+esc(h.ratingRace||'評価なし')+'">'+(h.rating??'—')+'</td><td title="過去'+st.n+'走の最初の通過順位から推定">'+st.style+'</td><td title="最終コーナーから着順への変化を参考にした推定">'+st.kick+'</td><td>'+esc(p.race)+'</td><td>'+p.corners.join('－')+'</td><td>'+p.last3f.toFixed(1)+'</td><td>'+(!hasRun||time===0?'発走前':rank+'位')+'</td><td>'+(!hasRun||time===0?'—':gap)+'</td><td>'+(hasRun?fmt(model[i].total):'—')+'</td></tr>'}).join('');
+ $('field').innerHTML=order.map(i=>{let h=horses[i],p=h.past[0],st=styles[i],rank=order.indexOf(i)+1,gap=ds[i]>=2500?'+'+Math.max(0,model[i].total-winnerTime).toFixed(1)+'秒':(leader-ds[i]).toFixed(1)+'m';return '<tr data-i="'+i+'" class="'+(i===selected?'chosen':'')+'"><td>'+h.frame+'</td><td>'+h.num+'</td><td>'+esc(h.name)+'</td><td>'+esc(h.jockey)+'</td><td>'+h.weight.toFixed(1)+'kg</td><td title="'+esc(h.ratingRace||'評価なし')+'">'+(h.rating??'—')+'</td><td title="仮設定">'+st.style+'</td><td title="仮設定">'+st.kick+'</td><td>'+(!hasRun||time===0?'発走前':rank+'位')+'</td><td>'+(!hasRun||time===0?'—':gap)+'</td><td>'+(hasRun?fmt(model[i].total):'—')+'</td></tr>'}).join('');
  $('field').querySelectorAll('tr').forEach(r=>r.onclick=()=>select(+r.dataset.i));
 }
 function details(){
@@ -214,10 +216,10 @@ function details(){
  $('horse').value=selected;
  for(let key of ['front','finish','lane']){$(key).value=s[key];$(key+'Val').textContent=key==='lane'?s[key].toFixed(1):s[key]}
  $('history').innerHTML=h.past.map(p=>'<tr><td>'+esc(p.date)+'</td><td><a href="'+esc(p.resultSource)+'" target="_blank" rel="noopener">'+esc(p.venue)+' '+esc(p.race)+'</a></td><td>'+p.distance+'m</td><td>'+esc(p.going)+'</td><td>'+p.place+'</td><td>'+esc(p.time)+'</td><td>'+p.corners.join('－')+'</td><td>'+p.last3f.toFixed(1)+'</td><td>'+p.raceLaps.map(v=>v.toFixed(1)).join('－')+'</td></tr>').join('');
- let sum=0;$('splits').innerHTML=model[selected].sec.map((s,j)=>{sum+=s;return '<tr><td>'+j*200+'〜'+(j+1)*200+'m</td><td>'+s.toFixed(1)+'</td><td>'+sum.toFixed(1)+'</td><td>'+laneAt(selected,(j+1)*200).toFixed(1)+'</td></tr>'}).join('');
+ let sum=0;$('splits').innerHTML=model[selected].sec.map((s,j)=>{sum+=s;return '<tr><td>'+j*250+'〜'+(j+1)*250+'m</td><td>'+s.toFixed(1)+'</td><td>'+sum.toFixed(1)+'</td><td>'+laneAt(selected,(j+1)*250).toFixed(1)+'</td></tr>'}).join('');
 }
 function draw(){
- let ds=horses.map((h,i)=>progress(i,time));$('clock').textContent=fmt(time);$('remaining').textContent=Math.round(2000-ds[selected]).toLocaleString()+'m';
+ let ds=horses.map((h,i)=>progress(i,time));$('clock').textContent=fmt(time);$('remaining').textContent=Math.round(2500-ds[selected]).toLocaleString()+'m';
  $('time').max=Math.ceil(Math.max(...model.map(m=>m.total))*10);$('time').value=time*10;
  drawStartGate();drawMap(ds);drawPack(ds);profile(ds[selected]);field(ds);
  $('status').textContent=horses[selected].num+'番 '+horses[selected].name+' · '+Math.round(ds[selected])+'m通過 · 内から '+laneAt(selected,ds[selected]).toFixed(1);
@@ -237,7 +239,7 @@ $('time').oninput=()=>{time=+$('time').value/10;if(time>0)hasRun=true;drawFinal(
 $('pace').onchange=()=>{hasRun=false;calculate();time=0;pause();details();draw()};
 for(let key of ['front','finish','lane'])$(key).oninput=()=>{settings[selected][key]=+$(key).value;hasRun=false;calculate();time=0;pause();details();draw()};
 $('restore').onclick=()=>{settings[selected]={...defaults[selected]};hasRun=false;calculate();time=0;pause();details();draw()};
-$('export').onclick=()=>{let out={race:data.race,pace:$('pace').value,scenario:horses.map((h,i)=>({num:h.num,name:h.name,settings:settings[i],estimated200m:model[i].sec}))};let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:'application/json'}));a.download='demo_scenario.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('export').onclick=()=>{let out={race:data.race,pace:$('pace').value,scenario:horses.map((h,i)=>({num:h.num,name:h.name,settings:settings[i],estimated250m:model[i].sec}))};let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:'application/json'}));a.download='demo_scenario.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 function drawStartGate(){
  let [x,y]=center(startStation),a=center(startStation-.5),b=center(startStation+.5);
  let dx=b[0]-a[0],dy=b[1]-a[1],n=Math.hypot(dx,dy)||1;
@@ -250,6 +252,6 @@ function drawStartGate(){
   gate+='<rect x="-3.5" y="'+yy+'" width="7" height="4" fill="#91a9b1" stroke="#20353d" stroke-width=".6"/>';
  }
  $('startMark').innerHTML=t>=1?'':'<g opacity="'+(1-ease)+'" transform="translate('+(x+dy/n*shift)+' '+(y-dx/n*shift)+') rotate('+angle+')">'+gate+'</g>'+
- '<text x="'+(x+12)+'" y="'+(y-20)+'" class="maptext" opacity="'+(1-ease)+'">芝2000m 発走</text>';
+ '<text x="'+(x+12)+'" y="'+(y-20)+'" class="maptext" opacity="'+(1-ease)+'">芝2500m 発走</text>';
 }
 baseIso();calculate();details();draw();requestAnimationFrame(tick);
