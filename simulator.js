@@ -1,7 +1,6 @@
 const data=window.HOPEFUL_DATA, horses=data.horses, $=id=>document.getElementById(id);
 const R=115, half=Math.PI*R, lap=520+2*half, finishStation=260+half+210;
-const lapMetres=1667.1, firstDistance=2500-lapMetres;
-const startStation=finishStation-firstDistance/lapMetres*lap;
+const firstDistance=192, raceDistance=2500;
 const mod=(a,b)=>(a%b+b)%b, clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function center(s){
  s=mod(s,lap);
@@ -17,6 +16,23 @@ function nearest(x,y){
  return c.reduce((p,q)=>(q[0]-x)**2+(q[1]-y)**2<(p[0]-x)**2+(p[1]-y)**2?q:p)[2];
 }
 const levels=[[0,5.24],[28,5.3],[260,4.1],[440,2.4],[620,.65],[741,0],[751,.05],[816,2.25],[831,2.25],[881,2.8],[1062,4.4],[1180,5.05],[lap,5.24]];
+// The Arima start is on the outer turf, about 192 m before the first
+// passage of the home turn (A course). Geometry is schematic.
+const joinStation=nearest(500,180);
+const joinPoint=center(joinStation);
+const innerSpan=lap+mod(finishStation-joinStation,lap);
+function routePoint(d){
+ if(d<firstDistance){
+  let t=.48+.52*clamp(d/firstDistance,0,1),u=1-t;
+  let x=u*u*u*238+3*u*u*t*320+3*u*t*t*422+t*t*t*500;
+  let y=u*u*u*96+3*u*u*t*98+3*u*t*t*145+t*t*t*180;
+  x+=(joinPoint[0]-500)*t**4;y+=(joinPoint[1]-180)*t**4;
+  return [x,y,height(nearest(x,y))];
+ }
+ let s=joinStation+(clamp(d,firstDistance,raceDistance)-firstDistance)/(raceDistance-firstDistance)*innerSpan;
+ let p=center(s);return [p[0],p[1],height(s)];
+}
+function heightAtDistance(d){return routePoint(d)[2]}
 function height(s){
  s=mod(s,lap);let n=levels.length;
  const sec=j=>(levels[j+1][1]-levels[j][1])/(levels[j+1][0]-levels[j][0]);
@@ -75,10 +91,11 @@ function calculate(){
  drawFinal();
 }
 function packOrientation(d){
- let s=mod(startStation+d/lapMetres*lap,lap),a=center(s-.5),b=center(s+.5);
+ let a=routePoint(Math.max(0,d-.5)),b=routePoint(Math.min(raceDistance,d+.5));
+ let s=nearest(a[0],a[1]);
  let right=b[0]>=a[0];
  if(data.race.direction==='左')right=!right;
- let section=s<260?'向こう正面':s<260+half?'3・4角':s<520+half?'正面':'1・2角';
+ let section=d<firstDistance?'外回り・発走直後':s<260?'向こう正面':s<260+half?'3・4角':s<520+half?'正面':'1・2角';
  return {right,section};
 }
 function drawFinal(){
@@ -94,8 +111,9 @@ function laneAt(i,d){
  return lane;
 }
 function position(i,d){
- let s=startStation+d/lapMetres*lap,p=center(s),a=center(s-.5),b=center(s+.5),dx=b[0]-a[0],dy=b[1]-a[1],n=Math.hypot(dx,dy)||1;
- let off=(3.5-laneAt(i,d))*3.2;return [p[0]-dy/n*off,p[1]+dx/n*off,height(s)];
+ let p=routePoint(d),a=routePoint(Math.max(0,d-.5)),b=routePoint(Math.min(raceDistance,d+.5));
+ let dx=b[0]-a[0],dy=b[1]-a[1],n=Math.hypot(dx,dy)||1;
+ let off=(3.5-laneAt(i,d))*3.2;return [p[0]-dy/n*off,p[1]+dx/n*off,p[2]];
 }
 function progress(i,t){
  let m=model[i];if(t>=m.total)return 2500;
@@ -201,8 +219,8 @@ function profile(d){
  let first1000=Math.min(...model.map(m=>m.cumulative[4]));
  $('profileElapsed').textContent=fmt(time);
  $('profileSplit').textContent=hasRun&&time>=first1000?'先頭の1000m通過 '+fmt(first1000):'先頭の1000m通過待ち';
- let pts=Array.from({length:251},(_,i)=>{let dist=i*10;return [52+dist/2500*860,135-height(startStation+dist/lapMetres*lap)*19]});
- let x=52+d/2500*860,y=135-height(startStation+d/lapMetres*lap)*19,ticks='';
+ let pts=Array.from({length:251},(_,i)=>{let dist=i*10;return [52+dist/2500*860,135-heightAtDistance(dist)*19]});
+ let x=52+d/2500*860,y=135-heightAtDistance(d)*19,ticks='';
  for(let z of [0,500,1000,1500,2000,2500]){let xx=52+z/2500*860;ticks+='<path d="M'+xx+' 15V135" stroke="'+(z===1000?'#91bcb9':'#29434e')+'" stroke-dasharray="'+(z===1000?'4 3':'none')+'"/><text x="'+xx+'" y="155" text-anchor="middle" class="maptext">'+z+'m</text>'}
  $('profile').innerHTML=ticks+'<path d="'+path(pts)+' L912 135 L52 135Z" fill="#28584e"/><path d="'+path(pts)+'" fill="none" stroke="#70e2cf" stroke-width="3"/><path d="M'+x+' 12V135" stroke="#ffe076" stroke-width="2"/><circle cx="'+x+'" cy="'+y+'" r="5" fill="#ffe076"/><text x="3" y="35" class="maptext">5.3m</text><text x="8" y="137" class="maptext">0m</text>';
 }
@@ -241,7 +259,7 @@ for(let key of ['front','finish','lane'])$(key).oninput=()=>{settings[selected][
 $('restore').onclick=()=>{settings[selected]={...defaults[selected]};hasRun=false;calculate();time=0;pause();details();draw()};
 $('export').onclick=()=>{let out={race:data.race,pace:$('pace').value,scenario:horses.map((h,i)=>({num:h.num,name:h.name,settings:settings[i],estimated250m:model[i].sec}))};let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:'application/json'}));a.download='demo_scenario.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 function drawStartGate(){
- let [x,y]=center(startStation),a=center(startStation-.5),b=center(startStation+.5);
+ let [x,y,z]=routePoint(0),a=routePoint(0),b=routePoint(1);
  let dx=b[0]-a[0],dy=b[1]-a[1],n=Math.hypot(dx,dy)||1;
  // The gate moves outward once the field has cleared it.
  let t=clamp((time-1)/2.5,0,1),ease=t*t*(3-2*t),shift=65*ease;
@@ -251,7 +269,9 @@ function drawStartGate(){
   let yy=-19+k*5;
   gate+='<rect x="-3.5" y="'+yy+'" width="7" height="4" fill="#91a9b1" stroke="#20353d" stroke-width=".6"/>';
  }
+ let [gx,gy]=project(x,y,z);
+ if($('isoStart'))$('isoStart').innerHTML=t>=1?'':'<circle cx="'+gx+'" cy="'+gy+'" r="6" fill="#ffe076" stroke="#102630"/><text x="'+(gx+9)+'" y="'+(gy-9)+'" class="maptext">発走</text>';
  $('startMark').innerHTML=t>=1?'':'<g opacity="'+(1-ease)+'" transform="translate('+(x+dy/n*shift)+' '+(y-dx/n*shift)+') rotate('+angle+')">'+gate+'</g>'+
- '<text x="'+(x+12)+'" y="'+(y-20)+'" class="maptext" opacity="'+(1-ease)+'">芝2500m 発走</text>';
+ '<text x="'+(x+12)+'" y="'+(y-20)+'" class="maptext" opacity="'+(1-ease)+'">外回り · 発走</text>';
 }
 baseIso();calculate();details();draw();requestAnimationFrame(tick);
